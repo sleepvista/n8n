@@ -1,0 +1,67 @@
+{
+  "name": "Sample: HTTP Status Check",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1b2c3d4-0001-4a01-9c01-000000000001",
+      "name": "When clicking Execute",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "url": "http://api:8000/health",
+        "options": {}
+      },
+      "id": "a1b2c3d4-0002-4a02-9c02-000000000002",
+      "name": "Fetch Preflight API Health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1b2c3d4-0003-4a03-9c03-000000000003",
+              "name": "service",
+              "value": "={{ $json.service }}",
+              "type": "string"
+            },
+            {
+              "id": "a1b2c3d4-0004-4a04-9c04-000000000004",
+              "name": "status",
+              "value": "={{ $json.status }}",
+              "type": "string"
+            },
+            {
+              "id": "a1b2c3d4-0005-4a05-9c05-000000000005",
+              "name": "database",
+              "value": "={{ $json.database }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0006-4a06-9c06-000000000006",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 0]
+    }
+  ],
+  "connections": {
+    "When clicking Execute": {
+      "main": [[{ "node": "Fetch Preflight API Health", "type": "main", "index": 0 }]]
+    },
+    "Fetch Preflight API Health": {
+      "main": [[{ "node": "Summarize", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "name": "Sample: Parent With Sub-Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d4e5f6a7-0001-4d01-8e01-000000000001",
+      "name": "When clicking Execute",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d4e5f6a7-0002-4d02-8e02-000000000002",
+              "name": "message",
+              "value": "hello from the parent workflow",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d4e5f6a7-0003-4d03-8e03-000000000003",
+      "name": "Prepare Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "__PREFLIGHT_WORKFLOW_ID__sample-3b-subworkflow-uppercase__",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "d4e5f6a7-0004-4d04-8e04-000000000004",
+      "name": "Call Sub-Workflow",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [440, 0]
+    }
+  ],
+  "connections": {
+    "When clicking Execute": {
+      "main": [[{ "node": "Prepare Message", "type": "main", "index": 0 }]]
+    },
+    "Prepare Message": {
+      "main": [[{ "node": "Call Sub-Workflow", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

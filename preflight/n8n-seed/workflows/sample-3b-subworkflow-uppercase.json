@@ -1,0 +1,33 @@
+{
+  "name": "Sample: Sub-Workflow (Uppercase)",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "c3d4e5f6-0001-4c01-8d01-000000000001",
+      "name": "When Called by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Uppercase the incoming message so the parent can see the sub-workflow ran.\nreturn $input.all().map((item) => ({\n  json: {\n    ...item.json,\n    message: String(item.json.message ?? '').toUpperCase(),\n    processedBy: 'sub-workflow',\n  },\n}));"
+      },
+      "id": "c3d4e5f6-0002-4c02-8d02-000000000002",
+      "name": "Uppercase Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    }
+  ],
+  "connections": {
+    "When Called by Another Workflow": {
+      "main": [[{ "node": "Uppercase Message", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
