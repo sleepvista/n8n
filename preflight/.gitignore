@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.coverage
+
+# Environment / secrets — never commit real values
+.env
+.env.local
+
+# Local runtime state (n8n data, seeded API keys, logs)
+.local/
+*.log
+
+# Editor noise
+.DS_Store
+.idea/
+.vscode/
