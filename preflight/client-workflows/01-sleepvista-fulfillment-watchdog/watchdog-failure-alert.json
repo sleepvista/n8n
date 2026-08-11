@@ -1,0 +1,72 @@
+{
+  "name": "Watchdog Failure Alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "f6a7b8c9-0001-4f01-9a01-000000000001",
+      "name": "On Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f6a7b8c9-0002-4f02-9a02-000000000002",
+              "name": "alert_to",
+              "value": "logancrook@gmail.com",
+              "type": "string"
+            },
+            {
+              "id": "f6a7b8c9-0003-4f03-9a03-000000000003",
+              "name": "alert_from",
+              "value": "logancrook@gmail.com",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "f6a7b8c9-0004-4f04-9a04-000000000004",
+      "name": "Alert Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $json.alert_from }}",
+        "toEmail": "={{ $json.alert_to }}",
+        "subject": "=WATCHDOG FAILED: {{ $json.workflow?.name ?? 'unknown workflow' }} did not complete",
+        "emailFormat": "text",
+        "text": "=The monitoring workflow itself failed, so today's fulfillment check DID NOT run. Do not assume orders are healthy.\n\nWorkflow: {{ $json.workflow?.name }}\nFailed at node: {{ $json.execution?.lastNodeExecuted ?? 'unknown' }}\nError: {{ $json.execution?.error?.message ?? 'no message captured' }}\nExecution link: {{ $json.execution?.url ?? 'not available' }}\n\nOpen the execution link above in n8n to see the failing step. The most common causes are an expired Etsy connection (reconnect the credential) or an API outage.",
+        "options": {}
+      },
+      "id": "f6a7b8c9-0005-4f05-9a05-000000000005",
+      "name": "Email the Failure",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [440, 0],
+      "credentials": {
+        "smtp": {
+          "name": "SMTP - Alerts"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "On Workflow Error": {
+      "main": [[{ "node": "Alert Config", "type": "main", "index": 0 }]]
+    },
+    "Alert Config": {
+      "main": [[{ "node": "Email the Failure", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Edmonton"
+  }
+}

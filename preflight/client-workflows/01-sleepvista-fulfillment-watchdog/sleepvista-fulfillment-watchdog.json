@@ -1,0 +1,270 @@
+{
+  "name": "SleepVista Fulfillment Watchdog",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "e5f6a7b8-0001-4e01-8f01-000000000001",
+      "name": "Every Morning at 8",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e5f6a7b8-0002-4e02-8f02-000000000002",
+              "name": "etsy_shop_id",
+              "value": "PASTE_YOUR_ETSY_SHOP_ID",
+              "type": "string"
+            },
+            {
+              "id": "e5f6a7b8-0003-4e03-8f03-000000000003",
+              "name": "etsy_keystring",
+              "value": "PASTE_YOUR_ETSY_APP_KEYSTRING",
+              "type": "string"
+            },
+            {
+              "id": "e5f6a7b8-0004-4e04-8f04-000000000004",
+              "name": "printful_store_id",
+              "value": "PASTE_YOUR_PRINTFUL_STORE_ID",
+              "type": "string"
+            },
+            {
+              "id": "e5f6a7b8-0005-4e05-8f05-000000000005",
+              "name": "lookback_days",
+              "value": 14,
+              "type": "number"
+            },
+            {
+              "id": "e5f6a7b8-0006-4e06-8f06-000000000006",
+              "name": "unshipped_grace_hours",
+              "value": 48,
+              "type": "number"
+            },
+            {
+              "id": "e5f6a7b8-0007-4e07-8f07-000000000007",
+              "name": "printful_missing_grace_hours",
+              "value": 2,
+              "type": "number"
+            },
+            {
+              "id": "e5f6a7b8-0008-4e08-8f08-000000000008",
+              "name": "alert_to",
+              "value": "logancrook@gmail.com",
+              "type": "string"
+            },
+            {
+              "id": "e5f6a7b8-0009-4e09-8f09-000000000009",
+              "name": "alert_from",
+              "value": "logancrook@gmail.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e5f6a7b8-0010-4e10-8f10-000000000010",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://openapi.etsy.com/v3/application/shops/{{ $json.etsy_shop_id }}/receipts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "min_created",
+              "value": "={{ Math.floor(Date.now() / 1000) - Number($('Config').first().json.lookback_days) * 86400 }}"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            },
+            {
+              "name": "was_paid",
+              "value": "true"
+            },
+            {
+              "name": "was_canceled",
+              "value": "false"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $('Config').first().json.etsy_keystring }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e5f6a7b8-0011-4e11-8f11-000000000011",
+      "name": "Fetch Etsy Receipts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0],
+      "credentials": {
+        "oAuth2Api": {
+          "name": "Etsy OAuth2 (PKCE)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.printful.com/orders",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "100"
+            },
+            {
+              "name": "offset",
+              "value": "0"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-PF-Store-Id",
+              "value": "={{ $('Config').first().json.printful_store_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e5f6a7b8-0012-4e12-8f12-000000000012",
+      "name": "Fetch Printful Orders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 0],
+      "credentials": {
+        "httpBearerAuth": {
+          "name": "Printful API Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Match Etsy orders to Printful orders and flag fulfillment problems.\n// Digital-only Etsy orders are excluded: Etsy auto-fulfills those itself.\nconst config = $('Config').first().json;\nconst etsyResponse = $('Fetch Etsy Receipts').first().json;\nconst printfulResponse = $('Fetch Printful Orders').first().json;\n\nconst receipts = etsyResponse.results ?? [];\nconst printfulOrders = printfulResponse.result ?? [];\nconst nowSec = Math.floor(Date.now() / 1000);\nconst unshippedGraceHours = Number(config.unshipped_grace_hours);\nconst missingGraceHours = Number(config.printful_missing_grace_hours);\n\n// Printful sets external_id from the source integration; for Etsy-synced\n// orders this is the Etsy receipt id (fallback below covers prefixed forms).\nconst byExternalId = new Map();\nfor (const order of printfulOrders) {\n  if (order.external_id !== null && order.external_id !== undefined) {\n    byExternalId.set(String(order.external_id), order);\n  }\n}\nfunction findPrintfulOrder(receiptId) {\n  const rid = String(receiptId);\n  if (byExternalId.has(rid)) return byExternalId.get(rid);\n  for (const [externalId, order] of byExternalId) {\n    if (externalId.includes(rid)) return order;\n  }\n  return null;\n}\n\n// Anything not in these sets (e.g. draft, pending, inprocess, partial) is\n// \"in progress\": fine when young, flagged once past the unshipped grace.\nconst SHIPPED_STATUSES = new Set(['fulfilled']);\nconst PROBLEM_STATUSES = new Set(['failed', 'onhold', 'canceled']);\n\nconst flags = [];\nlet checkedPhysical = 0;\nlet skippedDigital = 0;\n\nfor (const receipt of receipts) {\n  const transactions = receipt.transactions ?? [];\n  const physicalItems = transactions.filter((t) => !t.is_digital);\n  if (transactions.length > 0 && physicalItems.length === 0) {\n    skippedDigital += 1;\n    continue;\n  }\n  checkedPhysical += 1;\n\n  const createdSec = receipt.created_timestamp ?? nowSec;\n  const ageHours = (nowSec - createdSec) / 3600;\n  const summary = {\n    receipt_id: receipt.receipt_id,\n    buyer: receipt.name ?? 'unknown buyer',\n    created: receipt.created_timestamp\n      ? new Date(receipt.created_timestamp * 1000).toISOString()\n      : 'unknown',\n    age_hours: Math.round(ageHours),\n    items: physicalItems\n      .map((t) => `${t.quantity ?? 1}x ${t.title ?? t.sku ?? 'item'}`)\n      .join(', ') || 'no item details',\n  };\n\n  const printfulOrder = findPrintfulOrder(receipt.receipt_id);\n  if (!printfulOrder) {\n    if (ageHours > missingGraceHours) {\n      flags.push({\n        ...summary,\n        issue: 'missing in Printful',\n        detail: `No Printful order found for this Etsy order after ${Math.round(ageHours)} hours — it may never have synced.`,\n        printful_status: 'none',\n      });\n    }\n    continue;\n  }\n\n  const status = String(printfulOrder.status ?? 'unknown');\n  if (PROBLEM_STATUSES.has(status)) {\n    flags.push({\n      ...summary,\n      issue: `Printful order ${status}`,\n      detail: `Printful order ${printfulOrder.id} is in status \"${status}\" and will not ship without action.`,\n      printful_status: status,\n    });\n    continue;\n  }\n\n  const shipped = SHIPPED_STATUSES.has(status) || receipt.is_shipped === true;\n  if (!shipped && ageHours > unshippedGraceHours) {\n    flags.push({\n      ...summary,\n      issue: 'unshipped past grace period',\n      detail: `Not shipped after ${Math.round(ageHours)} hours (Printful status: \"${status}\").`,\n      printful_status: status,\n    });\n  }\n}\n\nconst lines = flags.map(\n  (f, i) =>\n    `${i + 1}. Etsy order #${f.receipt_id} (${f.buyer}) — ${f.issue}\\n` +\n    `   ${f.detail}\\n` +\n    `   Items: ${f.items}\\n` +\n    `   Placed: ${f.created} (${f.age_hours}h ago)`,\n);\nconst emailText = [\n  `The fulfillment watchdog found ${flags.length} order(s) needing attention.`,\n  '',\n  ...lines,\n  '',\n  `Checked ${checkedPhysical} physical order(s) from the last ${config.lookback_days} days.`,\n  `Skipped ${skippedDigital} digital-only order(s) (Etsy auto-fulfills those).`,\n  `Printful orders fetched: ${printfulOrders.length}.`,\n].join('\\n');\n\nreturn [\n  {\n    json: {\n      healthy: flags.length === 0,\n      flag_count: flags.length,\n      flags,\n      checked_physical_orders: checkedPhysical,\n      skipped_digital_orders: skippedDigital,\n      etsy_receipts_in_window: receipts.length,\n      printful_orders_fetched: printfulOrders.length,\n      email_text: emailText,\n    },\n  },\n];"
+      },
+      "id": "e5f6a7b8-0013-4e13-8f13-000000000013",
+      "name": "Analyze Fulfillment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e5f6a7b8-0014-4e14-8f14-000000000014",
+              "leftValue": "={{ $json.flag_count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e5f6a7b8-0015-4e15-8f15-000000000015",
+      "name": "Any Problems?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1100, 0]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.alert_from }}",
+        "toEmail": "={{ $('Config').first().json.alert_to }}",
+        "subject": "=SleepVista fulfillment: {{ $json.flag_count }} order(s) need attention",
+        "emailFormat": "text",
+        "text": "={{ $json.email_text }}",
+        "options": {}
+      },
+      "id": "e5f6a7b8-0016-4e16-8f16-000000000016",
+      "name": "Send Alert Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1320, -100],
+      "credentials": {
+        "smtp": {
+          "name": "SMTP - Alerts"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "e5f6a7b8-0017-4e17-8f17-000000000017",
+      "name": "All Healthy - Stay Silent",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1320, 100]
+    }
+  ],
+  "connections": {
+    "Every Morning at 8": {
+      "main": [[{ "node": "Config", "type": "main", "index": 0 }]]
+    },
+    "Config": {
+      "main": [[{ "node": "Fetch Etsy Receipts", "type": "main", "index": 0 }]]
+    },
+    "Fetch Etsy Receipts": {
+      "main": [[{ "node": "Fetch Printful Orders", "type": "main", "index": 0 }]]
+    },
+    "Fetch Printful Orders": {
+      "main": [[{ "node": "Analyze Fulfillment", "type": "main", "index": 0 }]]
+    },
+    "Analyze Fulfillment": {
+      "main": [[{ "node": "Any Problems?", "type": "main", "index": 0 }]]
+    },
+    "Any Problems?": {
+      "main": [
+        [{ "node": "Send Alert Email", "type": "main", "index": 0 }],
+        [{ "node": "All Healthy - Stay Silent", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Edmonton"
+  }
+}
