@@ -51,11 +51,15 @@ function joinPath(base: string, key: string): string {
 }
 
 /**
- * `$('#row')` is far more likely to be jQuery inside an HTML or Code parameter
- * than a node named `#row`, so selector-shaped names are not treated as
- * references. `$node[...]` and `$items(...)` carry no such ambiguity.
+ * `$('#row')` is more likely jQuery inside an HTML or Code parameter than a node
+ * named `#row`. `$node[...]` and `$items(...)` carry no such ambiguity.
+ *
+ * The scan itself does not act on this: a suppression that keys on the *shape*
+ * of a name alone can hide a real reference to a real node, and a dropped
+ * reference is a finding that never appears. Callers apply it only once they
+ * know no node bears the name — see `classify` in `rules/node-references.ts`.
  */
-function looksLikeSelector(name: string): boolean {
+export function looksLikeSelector(name: string): boolean {
 	return name.length === 0 || /^[#.]/.test(name) || /[<>]/.test(name);
 }
 
@@ -104,12 +108,10 @@ export function collectNodeReferences(nodes: LintNode[]): NodeReference[] {
 					const targetName = (match[2] ?? '').replace(/\\(.)/g, '$1');
 					const accessor = accessorAfter(text, match.index + match[0].length);
 
-					if (!(syntax === '$()' && looksLikeSelector(targetName))) {
-						const key = `${node.name} ${path} ${syntax} ${targetName} ${accessor ?? ''}`;
-						if (!seen.has(key)) {
-							seen.add(key);
-							references.push({ targetName, sourceNodeName: node.name, path, syntax, accessor });
-						}
+					const key = `${node.name} ${path} ${syntax} ${targetName} ${accessor ?? ''}`;
+					if (!seen.has(key)) {
+						seen.add(key);
+						references.push({ targetName, sourceNodeName: node.name, path, syntax, accessor });
 					}
 
 					match = pattern.exec(text);

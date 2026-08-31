@@ -85,8 +85,10 @@ Two things stop this rule from crying wolf:
   custom trigger that follows neither.
 - **All string parameters are scanned**, not just `=`-prefixed expressions,
   because Code nodes hold plain JavaScript whose `$('X')` calls break on a
-  rename just the same. Selector-shaped names (`$('#row')`) are skipped as
-  jQuery, and sticky notes are skipped entirely — their content is prose.
+  rename just the same. Selector-shaped names (`$('#row')`) are dismissed as
+  jQuery only when no node actually bears the name, so a node called
+  `.env loader` is still checked; sticky notes are skipped entirely, their
+  content being prose.
 - **Only literal node names are seen.** A reference built at runtime, such as
   `$(someVariable)`, is invisible to static analysis.
 - **`unbounded-loop` is a heuristic**: a cycle counts as bounded when a Loop

@@ -4,6 +4,66 @@ _Append-only. Newest entry at top._
 
 ---
 
+## 2026-08-31 (later) — ported the analyzer to PreFlight as a proposed phase
+
+**Done.** Found out mid-session that `sleepvista/preflight` exists: a pre-deploy
+check for n8n workflows built on record/replay/diff/gate. Ported the analyzer to
+Python as `api/app/services/lint.py`, wired it into the deploy gate, added
+`POST /api/workflows/{id}/lint`, and pushed it to
+`claude/static-preflight-check`. 392 unit tests pass (341 existing untouched, 51
+new); ruff clean.
+
+**Why that direction.** PreFlight's coverage is gated on having a fixture — no
+recording means `untestable` and no signal at all. Static analysis needs no
+fixture, no credentials and no sandbox, so it covers exactly the workflows
+PreFlight currently cannot speak about. Better still, `preflight-plan.md` Part 5
+already lists "expressions reference unexecuted nodes" as a forum-driven
+requirement, so this was a documented gap rather than an unrequested feature.
+
+**Surprises.**
+
+1. **The alignment was accidental but the boundary was real.** The TypeScript
+   package sits inside the n8n fork and carries n8n's licence, which collides
+   head-on with PreFlight's hard rule #1 ("never copy, vendor, or adapt source
+   code from the n8n repository — a legal boundary"). The *logic* was always
+   clean-room, so the fix was re-homing and re-licensing rather than a rewrite,
+   but "my code is original" and "this file is safe to move" are different
+   claims and only the first was true at the start.
+
+2. **PreFlight's `docs/precedent.md` improved my design.** Its rule — *"any
+   mechanism that suppresses signal must name where it applies… always take too
+   narrow, a false red is visible and correctable, a false green is neither"* —
+   caught a genuine flaw I shipped in the TypeScript version. The jQuery
+   selector heuristic suppresses any `$('...')` whose name starts with `#` or
+   `.`, unscoped. A workflow with a node named `.env loader` would have had a
+   real broken reference silently dropped. The Python port scopes it to names no
+   node actually bears. The TS package still has the broad version.
+
+3. **Honest degradation turned out to be a missing feature, not a nicety.** The
+   TS linter silently ignores `` $(`Branch ${i}`) `` because it cannot resolve
+   it. Under PreFlight's hard rule #2 that is a false green: unchecked is not
+   safe. The port reports it as `unknown` and holds the verdict at `review`. On
+   the corpus this fired 4 times in 1023 workflows, every one a genuine
+   runtime-built node name — precise enough to be worth having.
+
+4. **Both implementations agree exactly.** Same corpus, identical counts per
+   rule (585 / 131 / 11 / 10 / 9 / 7 / 6 / 2). Cheap, strong evidence the port
+   is faithful, and much more convincing than the unit tests.
+
+5. **The gate design question was the interesting one.** The tempting move is to
+   let a clean static report satisfy the gate. That would be precisely the false
+   green the repo has already been burned by, on the workflows least covered by
+   anything else. Settled it as **veto, never a pass**: static errors can refuse
+   a deploy, a clean report can never pass one, and a green replay does not
+   excuse a static error because the fixture may never have touched that branch.
+
+**What I could not do.** No Docker daemon here, so the integration test is
+written and unrun. PreFlight's precedent is blunt about this — a session that
+cannot run the integration suite has finished only the part it could reach — so
+it is in `docs/WATCHPOINTS.md` rather than reported as done.
+
+---
+
 ## 2026-08-31 — Built `@n8n/workflow-lint` from nothing
 
 **Done.** A new workspace package, `packages/@n8n/workflow-lint`: a

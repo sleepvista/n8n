@@ -1,3 +1,4 @@
+import { looksLikeSelector } from '../expressions';
 import type { NodeReference } from '../expressions';
 import type { Rule, RuleContext } from '../rule';
 import { closestName } from '../similarity';
@@ -18,7 +19,15 @@ const EXECUTION_FREE_ACCESSORS = new Set(['params', 'isExecuted']);
  */
 function classify(context: RuleContext, reference: NodeReference): ReferenceProblem {
 	const target = context.nodesByName.get(reference.targetName);
-	if (target === undefined) return 'missing';
+	if (target === undefined) {
+		// Scoped deliberately: a selector-shaped name is only dismissed as jQuery
+		// once no node is found bearing it, so a node genuinely called
+		// ".env loader" still gets its references checked. A suppression that can
+		// match something its author never looked at is too broad, and a hidden
+		// finding is far worse than a visible false one.
+		if (reference.syntax === '$()' && looksLikeSelector(reference.targetName)) return 'ok';
+		return 'missing';
+	}
 
 	if (reference.accessor !== undefined && EXECUTION_FREE_ACCESSORS.has(reference.accessor)) {
 		return 'ok';

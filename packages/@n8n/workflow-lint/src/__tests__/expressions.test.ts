@@ -71,14 +71,16 @@ describe('collectNodeReferences', () => {
 		expect(references[0].path).toBe('parameters["header-name"]');
 	});
 
-	it('ignores jQuery-shaped selectors', () => {
+	it('reports selector-shaped names, leaving the decision to the rules', () => {
+		// The scanner must not suppress by name shape alone; only the rule layer
+		// knows whether a node actually bears the name.
 		const references = collectNodeReferences([
 			node('Html', {
 				parameters: { html: "<script>$('#row').hide(); $('.cell').show();</script>" },
 			}),
 		]);
 
-		expect(references).toEqual([]);
+		expect(references.map((reference) => reference.targetName)).toEqual(['#row', '.cell']);
 	});
 
 	it('still reports a bracket reference that looks like a selector', () => {

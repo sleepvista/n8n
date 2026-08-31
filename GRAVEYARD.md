@@ -5,6 +5,22 @@ one of them.
 
 ---
 
+### Suppressing selector-shaped names inside the scanner
+
+**Died:** it made `collectNodeReferences` drop `$('#row')` and `$('.cell')`
+before any rule could see them, keyed purely on the shape of the name. The
+scanner does not know which nodes exist, so the suppression could not be
+conditioned on anything real — and a workflow with a node named `.env loader`
+would have had a genuine broken reference silently discarded. Reporting green
+because a finding was thrown away upstream is the worst failure this tool has.
+
+**Instead:** the scanner reports every reference it finds, and `classify` in
+`rules/node-references.ts` applies the jQuery heuristic only once a lookup has
+confirmed no node bears the name. Corpus counts are unchanged, so the narrower
+rule costs nothing.
+
+---
+
 ### `String.raw` template literals for regex sources
 
 **Died:** ESLint's `n8n-local-rules/no-unneeded-backticks` does not understand

@@ -204,6 +204,39 @@ describe('lintWorkflow', () => {
 		});
 	});
 
+	describe('selector-shaped names', () => {
+		it('ignores jQuery selectors when no node bears the name', () => {
+			const result = lintWorkflow(
+				workflow(
+					[trigger(), expressionNode('Html', "<script>$('#row').hide();</script>")],
+					[['Trigger', 'Html']],
+				),
+			);
+
+			expect(findingsFor(result, 'broken-node-reference')).toEqual([]);
+		});
+
+		it('still checks a reference to a node actually named like a selector', () => {
+			// Suppressing on name shape alone would hide a real broken reference,
+			// and a finding that never appears is worse than a visible false one.
+			const result = lintWorkflow(
+				workflow(
+					[
+						trigger(),
+						node('.env loader'),
+						expressionNode('Right', "={{ $('.env loader').item.json.x }}"),
+					],
+					[
+						['Trigger', '.env loader'],
+						['Trigger', 'Right'],
+					],
+				),
+			);
+
+			expect(findingsFor(result, 'non-ancestor-reference')).toHaveLength(1);
+		});
+	});
+
 	describe('sticky notes', () => {
 		it('ignores example expressions written in sticky note content', () => {
 			const result = lintWorkflow(

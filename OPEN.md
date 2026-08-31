@@ -4,45 +4,55 @@ _Overwritten each session. One question, one next action._
 
 ## Current question
 
-Are the four `non-ancestor-reference` findings in the AI-workflow-builder
-reference fixtures true positives that should be fixed upstream, or is the rule
-still missing an exemption?
+The analyzer now exists twice — as `packages/@n8n/workflow-lint` here, and as a
+Python port proposed to PreFlight on branch `claude/static-preflight-check`
+(`sleepvista/preflight`). The Python side changes deploy behaviour and **has
+never run against a live stack**. Does the static veto behave as designed on a
+real instance, and does the analyzer hold up against definitions n8n actually
+emits rather than hand-built test dicts?
 
-This matters because those fixtures are the *reference answers* used to evaluate
-the AI workflow builder. If they are genuinely broken, the evaluation is scoring
-against workflows that would fail at runtime. If instead the rule is wrong, then
-`non-ancestor-reference` is not yet trustworthy enough to wire into CI, which is
-the whole point of building it.
+This is the question because the port is not a library — it can now refuse a
+deploy. On an instance with gate policy `block`, a candidate with a static error
+is rejected even when a green replay exists for it. That is deliberate (a fixture
+recorded on one trigger path proves nothing about an expression on another), but
+it turns a deploy that used to succeed into a 409, and nothing has confirmed the
+mechanism end to end. PreFlight's own precedent is explicit: a session that
+cannot run the integration suite has finished only the part it could reach.
 
-Current reading: **true positives.** `rag-assistant.json` has three independent
-trigger paths, and a `Workflow Configuration` Set node sits on the form-upload
-path only, while `Retrieve from Pinecone` (chat path) and `Send Daily Summary
-Email` (schedule path) both read `$('Workflow Configuration')`. Neither can see
-it at runtime. `invoice-pipeline.json` looks like the same shape. But this is a
-reading of the graph, not a confirmed execution, and that gap is the question.
-
-Repro:
-
-```bash
-cd packages/@n8n/workflow-lint && pnpm build
-node dist/bin.js --no-color \
-  ../../@n8n/ai-workflow-builder.ee/evaluations/fixtures/reference-workflows/rag-assistant.json
-```
+The unit evidence is strong — 392 tests pass, and both implementations produce
+byte-identical counts across a 1023-workflow corpus (585 / 131 / 11 / 10 / 9 / 7
+/ 6 / 2). The gap is entirely the live loop.
 
 ## Next concrete action
 
-Actually run `rag-assistant.json` far enough to observe the failure rather than
-infer it — the cheapest route is a focused test that drives the expression
-resolver over that fixture and asserts what `$('Workflow Configuration')`
-resolves to from `Send Daily Summary Email`. `packages/workflow/test/fixtures/
-WorkflowDataProxy/errors_workflow.json` is the model: it is n8n's own fixture for
-this exact runtime error, with nodes named "Reference impossible with .item" and
-"NoPathBack", and the linter already flags all three of its cases.
+On a machine with a Docker daemon, bring up the PreFlight stack and run the
+integration test that was written but never executed:
 
-If confirmed, the follow-up is to fix the fixtures (wire the config node into
-each path, or inline the config), not to weaken the rule.
+```bash
+cd /path/to/preflight && docker compose up -d --build
+cd api && PREFLIGHT_API_URL=http://localhost:8000 N8N_LIVE_URL=http://localhost:5678 \
+  N8N_REGISTER_URL=http://n8n:5678 STUB_HOST=host.docker.internal \
+  N8N_CLIENT_KEY_FILE=.local/seed-state/n8n-api-key \
+  .venv/bin/python -m pytest tests/integration/test_lint_live.py -v -rs
+```
 
-## Deliberately not started
+Read `docs/WATCHPOINTS.md` first — the entry dated 2026-08-31 names the two
+things to watch and what their failure looks like. The one most likely to be
+wrong is a false `non-ancestor-reference` on an AI sub-node: the graph follows
+`ai_*` edges backwards relative to `main` edges so a tool inherits the ancestors
+of the node it serves, and real wiring is where that inversion gets tested. A
+skip is not a pass — run with `-rs` and read the reasons.
 
-Wiring the linter into CI or the editor UI. That decision waits on the answer
-above — a rule that cries wolf must not become a merge gate.
+## Still open, lower priority
+
+The four `non-ancestor-reference` findings in n8n's own AI-workflow-builder
+reference fixtures (`rag-assistant.json`, `invoice-pipeline.json`) are still
+unfixed here. The shape is now confirmed real enough to be encoded as a test in
+PreFlight (`test_separate_trigger_paths_cannot_see_each_other`), but nobody has
+observed the runtime failure in those specific files.
+
+## Decided, not open
+
+Where the analyzer lives. It stays in both places: the TypeScript package is
+n8n-side and could go upstream; the Python port is PreFlight's, deliberately
+clean-room and re-licensed. See `DECISIONS.md`.
